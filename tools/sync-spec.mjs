@@ -6,7 +6,7 @@
  * 用法： SPEC_DIR=../screen-translate-spec node tools/sync-spec.mjs
  */
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const specDir = resolve(process.env.SPEC_DIR || join("..", "screen-translate-spec"));
@@ -23,6 +23,8 @@ if (sha !== manifest.sha256) {
   console.error(`术语表校验失败：\n  实际 ${sha}\n  期望 ${manifest.sha256}`);
   process.exit(1);
 }
-const dest = join("app", "src", "main", "assets", "terms.txt");
+const destDir = join("app", "src", "main", "assets");
+mkdirSync(destDir, { recursive: true });
+const dest = join(destDir, "terms.txt");
 writeFileSync(dest, buf);
 console.log(`已同步 ${manifest.entries} 条术语（${manifest.raw_lines} 行） → ${dest}（sha256 ${sha.slice(0, 12)}…）`);
