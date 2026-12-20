@@ -11,11 +11,15 @@ android {
         applicationId = "com.toolbox.screentranslate"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
 
         // 只打 arm64：侧载自用，体积从 106MB 降一半
         ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    buildFeatures {
+        buildConfig = true   // 版本号要读得到（更新检查用）
     }
 
     buildTypes {
