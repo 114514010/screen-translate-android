@@ -167,7 +167,7 @@ class MainActivity : Activity() {
             setPadding(dp(20), dp(12), dp(20), 0)
         }
         val check = CheckBox(this).apply {
-            text = "使用自建服务（离线模型下载失败时兑底）"
+            text = "使用自建服务（离线模型下载失败时兜底）"
             isChecked = p.getBoolean("server_enabled", false)
         }
         val url = EditText(this).apply {
