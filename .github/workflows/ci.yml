@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 只检出契约仓库的"数据"，不引入任何对端代码
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/screen-translate-spec
+          path: spec
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+
+      - name: 同步并校验术语表
+        env:
+          SPEC_DIR: spec
+        run: node tools/sync-spec.mjs
+
+      - name: 边界与安全体检
+        env:
+          SPEC_DIR: spec
+        run: node tools/check-boundaries.mjs
+
+      - name: 单测（术语向量 + 地址策略）
+        env:
+          SPEC_DIR: spec
+        run: gradle :app:testDebugUnitTest --no-daemon
+
+      - name: 构建 debug APK
+        run: gradle :app:assembleDebug --no-daemon
