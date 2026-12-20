@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * 本地审计日志：只记元数据（时间/事件/主机/字节数/耗时/错误码），
- * 绕不写被翻译的原文或译文。格式见 screen-translate-spec/schema/audit.schema.json。
+ * 绝不记录被翻译的原文或译文。格式见 screen-translate-spec/schema/audit.schema.json。
  * 单文件上限 256KB，超了滚成 audit.1.jsonl（只留一份）。
  */
 object Audit {
