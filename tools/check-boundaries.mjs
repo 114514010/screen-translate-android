@@ -56,7 +56,8 @@ if (existsSync(mf)) {
   const sha = createHash("sha256").update(readFileSync(asset)).digest("hex");
   if (sha !== meta.sha256) fail(`assets/terms.txt 与 spec 不一致：${sha} ≠ ${meta.sha256}（跑 tools/sync-spec.mjs）`);
   const lines = readFileSync(asset, "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#")).length;
-  if (lines !== (meta.raw_lines ?? meta.entries)) fail(`术语行数 ${lines} ≠ spec 声明 ${meta.raw_lines ?? meta.entries}`);
+  // entries = 非注释行数（同名重复行由各端解析时后者覆盖，不影响这个计数）
+  if (lines !== meta.entries) fail(`术语行数 ${lines} ≠ spec 声明 ${meta.entries}`);
 } else {
   console.log(`(跳过术语校验：找不到 ${mf})`);
 }
