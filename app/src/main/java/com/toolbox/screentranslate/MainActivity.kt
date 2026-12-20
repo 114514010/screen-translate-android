@@ -31,6 +31,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Glossary.load(this)
+        // 启动前先问一次 GitHub 有没有新版（失败静默，不影响主流程）
+        UpdateChecker.checkOnStart(this, BuildConfig.VERSION_NAME)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -60,6 +62,12 @@ class MainActivity : Activity() {
         root.addView(section("术语表"))
         root.addView(button("编辑术语表（${Glossary.count()} 条）") { editGlossary() })
         root.addView(sub("写法：原文 => 译法 | 常见错译 @@ 语境正则。与浏览器插件共用同一份格式。"))
+
+        root.addView(section("版本"))
+        root.addView(button("检查更新（当前 ${BuildConfig.VERSION_NAME}）") {
+            UpdateChecker.checkOnStart(this, BuildConfig.VERSION_NAME)
+            toast("正在检查更新…")
+        })
 
         root.addView(section("翻译来源"))
         root.addView(button("本机 ML Kit 离线 / 自建服务") { editServer() })
