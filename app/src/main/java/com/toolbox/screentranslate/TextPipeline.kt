@@ -40,6 +40,13 @@ class TextPipeline(private val ctx: Context) {
                 .build()
         )
     }
+    /** 随包离线引擎；拿不到就回落 ML Kit */
+    private val mt: MtEngine? by lazy { MtEngine.get(ctx) }
+    private val mtLock = Any()
+    private val mtThread = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "st-mt").apply { isDaemon = true }
+    }
+
     private val cache = object : LruCache<String, Pair<String, IntArray>>(400) {
         override fun sizeOf(key: String, value: Pair<String, IntArray>): Int = value.first.length + 16
     }
@@ -51,6 +58,23 @@ class TextPipeline(private val ctx: Context) {
     val prefs: SharedPreferences = ctx.getSharedPreferences("st", Context.MODE_PRIVATE)
 
     fun prepare(onDone: (Boolean, String) -> Unit) {
+        val offline = mt
+        if (offline != null) {
+            modelReady = true
+            // 真正跑一句，确认 ONNX 会话在真机上能出结果，而不是只把文件拷进去了
+            mtThread.execute {
+                val t0 = System.currentTimeMillis()
+                val probe = runCatching { offline.translate("hello world") }.getOrDefault("")
+                val ok = probe.isNotBlank()
+                modelReady = ok
+                onDone(
+                    ok,
+                    if (ok) "本机离线引擎就绪（opus-mt int8，${System.currentTimeMillis() - t0}ms）"
+                    else "离线引擎自检失败，回落 ML Kit"
+                )
+            }
+            return
+        }
         if (ServerConfig.enabled(prefs)) {
             modelReady = true
             onDone(true, "使用服务器引擎：${ServerConfig.url(prefs)}")
@@ -76,12 +100,19 @@ class TextPipeline(private val ctx: Context) {
                     return@addOnCompleteListener
                 }
                 val result = task.result
+                if (BuildConfig.DEBUG) {
+                    android.util.Log.i(
+                        "stlx",
+                        "ocr frame ${bitmap.width}x${bitmap.height} blocks=${result.textBlocks.size}"
+                    )
+                }
                 val blocks = ArrayList<OcrBlock>()
                 for (b in result.textBlocks) {
                     val box = b.boundingBox ?: continue
                     val src = b.lines.joinToString(" ") { it.text }
                         .replace(Regex("\\s+"), " ").trim()
                     if (src.length < 2 || src.none { it.isLetter() }) continue
+                    if (looksChinese(src)) continue
                     val r = Rect(
                         (box.left / scale).toInt(),
                         (box.top / scale).toInt(),
@@ -91,8 +122,12 @@ class TextPipeline(private val ctx: Context) {
                     blocks.add(OcrBlock(src, r))
                 }
                 // 大块优先，最多 24 块，避免一次翻整个长网页
+                if (BuildConfig.DEBUG) {
+                    android.util.Log.i("stlx", "ocr kept=${blocks.size} first=${blocks.firstOrNull()?.source?.take(30)}")
+                }
                 blocks.sortByDescending { it.rect.width().toLong() * it.rect.height() }
-                val picked = if (blocks.size > 24) ArrayList(blocks.subList(0, 24)) else blocks
+                val cap = if (mt != null) 10 else 24
+                val picked = if (blocks.size > cap) ArrayList(blocks.subList(0, cap)) else blocks
                 translateAll(picked, 0) { onDone(picked, null) }
             }
     }
@@ -126,6 +161,19 @@ class TextPipeline(private val ctx: Context) {
     }
 
     private fun translateOne(text: String, cb: (String) -> Unit) {
+        val offline = mt
+        if (offline != null && !ServerConfig.enabled(prefs)) {
+            mtThread.execute {
+                val t0 = System.currentTimeMillis()
+                val out = runCatching { offline.translate(text) }.getOrDefault("")
+                android.util.Log.i(
+                    "stlx",
+                    "mt ${System.currentTimeMillis() - t0}ms ${text.take(40)} -> ${out.take(40)}"
+                )
+                cb(if (out.isBlank()) text else out)
+            }
+            return
+        }
         if (ServerConfig.enabled(prefs)) {
             Thread {
                 val t0 = System.currentTimeMillis()
@@ -152,6 +200,24 @@ class TextPipeline(private val ctx: Context) {
         translator.translate(text)
             .addOnSuccessListener { cb(it) }
             .addOnFailureListener { cb(text) }
+    }
+
+    /**
+     * 这一屏本来就是中文的块不要翻。
+     *
+     * 本产品只做英→中：中文界面（含本应用自己的设置页、微信、系统弹窗）混进来的
+     * 汉字块若被当成英文送进 en→zh，ML Kit 会吐出一串无意义的中文/假名，画回去
+     * 就是屏幕上一团乱码。汉字占字母数 ≥30% 直接判为「已经是目标语言」。
+     */
+    private fun looksChinese(s: String): Boolean {
+        var cjk = 0
+        var letters = 0
+        for (ch in s) {
+            if (ch.isLetter()) letters++
+            val c = ch.code
+            if (c in 0x4E00..0x9FFF || c in 0x3400..0x4DBF || c in 0xF900..0xFAFF) cjk++
+        }
+        return letters > 0 && cjk * 10 >= letters * 3
     }
 
     /** 不依赖屏幕的单句试译（设置页自检用） */
