@@ -169,6 +169,8 @@ private class TranslationLayer(ctx: Context) : View(ctx) {
         var total = 0
         for (b in blocks) {
             if (b.translated.isBlank() || b.rect.width() <= 8 || b.rect.height() <= 8) continue
+            // 译文和原文一样（翻译失败回落 / 本来就是中文）就别糊在白框里盖住原文
+            if (b.translated.trim() == b.source.trim()) continue
             hit += b.hit
             total += b.total
             drawBlock(canvas, b)
