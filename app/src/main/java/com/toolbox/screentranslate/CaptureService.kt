@@ -74,10 +74,14 @@ class CaptureService : Service() {
         }
         overlay.onLongPress = { showMenu() }
 
-        pipeline.prepare { ok, msg ->
-            android.os.Handler(mainLooper).post {
-                toast(msg)
-                if (!ok) overlay.pause(true)
+        // 载入离线模型（拷 110MB + 建两个 ONNX 会话）要好几秒，绝不能占主线程：
+        // 一旦超过 5s 就会 ANR，startForeground 也可能来不及调用而被系统判死。
+        bg?.post {
+            pipeline.prepare { ok, msg ->
+                android.os.Handler(mainLooper).post {
+                    toast(msg)
+                    if (!ok) overlay.pause(true)
+                }
             }
         }
     }
@@ -168,8 +172,10 @@ class CaptureService : Service() {
         ir.setOnImageAvailableListener({ r ->
             val image = runCatching { r.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
             val now = SystemClock.elapsedRealtime()
-            if (busy || overlay.paused || now - lastAt < intervalMs) {
+            if (busy || overlay.paused || Foreground.visible || now - lastAt < intervalMs) {
                 image.close()
+                // 这一回调跑在 st-capture 线程，动 View 必须回主线程
+                if (Foreground.visible) android.os.Handler(mainLooper).post { overlay.clear() }
                 return@setOnImageAvailableListener
             }
             busy = true
