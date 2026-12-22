@@ -8,5 +8,6 @@ captures/
 .cxx/
 *.apk
 *.keystore
+spec/
 # 随包离线模型（110MB）不进 git，跟 APK 一起发
 app/src/main/assets/mt/
