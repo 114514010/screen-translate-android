@@ -31,6 +31,27 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Glossary.load(this)
+        Bridge.start(this)
+        // DEBUG 自检：am start --es stTestPng /sdcard/x.png 直接把一张图喂进管线，不依赖投屏
+        intent?.getStringExtra("stTestPng")?.let { path ->
+            Thread {
+                val bmp = android.graphics.BitmapFactory.decodeFile(path)
+                if (bmp == null) {
+                    android.util.Log.e("stlx", "selfcheck decode fail $path")
+                    return@Thread
+                }
+                val pl = TextPipeline(this)
+                pl.prepare { ok, msg ->
+                    android.util.Log.i("stlx", "selfcheck prepare ok=$ok $msg")
+                    pl.process(bmp, 1f) { blocks, err ->
+                        android.util.Log.i("stlx", "selfcheck blocks=${blocks.size} err=$err")
+                        blocks.take(6).forEach { b ->
+                            android.util.Log.i("stlx", "selfcheck ${b.source.take(50)} => ${b.translated.take(50)}")
+                        }
+                    }
+                }
+            }.start()
+        }
         // 启动前先问一次 GitHub 有没有新版（失败静默，不影响主流程）
         UpdateChecker.checkOnStart(this, BuildConfig.VERSION_NAME)
 
@@ -81,13 +102,23 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        Foreground.visible = true
         refreshStatus()
+    }
+
+    override fun onPause() {
+        Foreground.visible = false
+        super.onPause()
     }
 
     private fun refreshStatus() {
         val overlay = if (Settings.canDrawOverlays(this)) "已授权" else "未授权"
         val run = if (CaptureService.running) "运行中" else "未运行"
-        val src = if (ServerConfig.enabled(pipeline.prefs)) "服务器 ${ServerConfig.url(pipeline.prefs)}" else "本机 ML Kit"
+        val src = when {
+            ServerConfig.enabled(pipeline.prefs) -> "服务器 ${ServerConfig.url(pipeline.prefs)}"
+            MtEngine.present(this) -> "本机离线 opus-mt int8"
+            else -> "本机 ML Kit（需联网下载模型）"
+        }
         status.text = "悬浮窗：$overlay　｜　识屏：$run\n翻译：$src　｜　术语：${Glossary.count()} 条"
     }
 
