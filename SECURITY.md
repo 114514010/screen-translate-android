@@ -26,6 +26,14 @@
 | `INTERNET` 权限 | ML Kit 首次下载英中模型；可选服务引擎 | 应用不做任何后台主动上报；审计日志不出设备 |
 | debug 签名 | 你接受未签名/自签安装包 | 重装可能需卸载旧版；不适合上应用商店 |
 
+## 对应 issue-overview 审计（2026-12-22）
+
+| 审计项 | 结论 |
+| --- | --- |
+| P2-1 全局明文流量 `usesCleartextTraffic="true"` | **维持现状**，理由见上表：`network_security_config` 的 `domain-config` 不支持 CIDR，按私网段放行做不到；真正收口在 `UrlPolicy.check()`——公网 `http://` 存不进配置，`isPrivateHost()` 只认回环/10./192.168./169.254./172.16-31/.local |
+| P2-2 自更新需拒同版本与降级 | **已满足**：`UpdateChecker.isNewer()` 逐段比较三段版本号，相等直接返回 `false`，只接受严格更高；安装包另要求 `asset.digest` 或 release 说明里的 `sha256:`，两者都缺就不下不下不装 |
+| P3 默认提示写死 `http://192.168.1.10:5000` | 保留为占位示例，未改 |
+
 ## 报告问题
 
 发现绕过（尤其是 `UrlPolicy` 的地址判定）请直接开 Issue，附 `adb logcat -s AndroidRuntime` 或审计日志片段（**别贴原文译文**）。
